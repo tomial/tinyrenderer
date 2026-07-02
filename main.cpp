@@ -1,4 +1,5 @@
 #include <cmath>
+#include <type_traits>
 #include "tgaimage.h"
 #include "model.h"
 
@@ -29,51 +30,52 @@ void line(int ax, int ay, int bx, int by, TGAImage &framebuffer, TGAColor color)
     }
 }
 
+double signed_triangle_area(int ax, int ay, int bx, int by, int cx, int cy) {
+    return (bx-ax)*(cy-ay) - (by-ay)*(cx-ax);
+}
+
 void triangle(int ax, int ay, int bx, int by, int cx, int cy, TGAImage &framebuffer, TGAColor color) {
-    // ab: green
-    // bc: blue
-    // ca: red
-    if (ay > by) { std::swap(ax, bx); std::swap(ay, by); }
-    if (ay > cy) { std::swap(ax, cx); std::swap(ay, cy); }
-    if (by > cy) { std::swap(bx, cx); std::swap(by, cy); }
+    int bbminx = std::min(std::min(ax, bx), cx);
+    int bbminy = std::min(std::min(ay, by), cy);
+    int bbmaxx = std::max(std::max(ax, bx), cx);
+    int bbmaxy = std::max(std::max(ay, by), cy);
+    double abc = signed_triangle_area(ax, ay, bx, by, cx, cy);
+    if (abc < 1) return;
 
-    int segment_width = bx - ax;
-    int total_width = cx - ax;
-
-    for (int i = ay + 1; i < by; i++) {
-        int x1 = std::round(ax + static_cast<double>(i - ay) / (by - ay) * segment_width);
-        int x2 = std::round(ax + static_cast<double>(i - ay) / (cy - ay) * total_width);
-        // framebuffer.set(x1, i, yellow);
-        // framebuffer.set(x2, i, yellow);
-        line(x1, i, x2, i, framebuffer, color);
-    }
-
-    segment_width = cx - ax;
-    total_width = cx - bx;
-
-    for (int i = by; i < cy; i++) {
-        int x1 = std::round(ax + static_cast<double>(i - ay) / (cy - ay) * segment_width);
-        int x2 = std::round(bx + static_cast<double>(i - by) / (cy - by) * total_width);
-        // framebuffer.set(x1, i, yellow);
-        // framebuffer.set(x2, i, yellow);
-        line(x1, i, x2, i, framebuffer, color);
+    #pragma omp parallel for
+    for(int i = bbminx; i <= bbmaxx; i++) {
+        for (int j = bbminy; j <= bbmaxy; j++) {
+            double alpha = signed_triangle_area(i, j, bx, by, cx, cy) / abc;
+            double beta = signed_triangle_area(i, j, cx, cy, ax, ay) / abc;
+            double gamma = signed_triangle_area(i, j, ax, ay, bx, by) / abc;
+            if (alpha < 0 || beta < 0 || gamma < 0) continue;
+            framebuffer.set(i, j, color);
+        }
     }
 }
 
-constexpr int width  = 200;
-constexpr int height = 200;
+constexpr int width  = 600;
+constexpr int height = 600;
 constexpr int half = width / 2;
 
-// int map(double cord) {
-//     return std::round(cord*half+half);
-// }
+int map(double cord) {
+    return std::round(cord*half+half);
+}
 
 int main(int argc, char** argv) {
     TGAImage framebuffer(width, height, TGAImage::RGB);
-    triangle(  7, 45, 35, 100, 45,  60, framebuffer, red);
-    triangle(120, 35, 90,   5, 45, 110, framebuffer, white);
-    triangle(115, 83, 80,  90, 85, 120, framebuffer, green);
+    Model m{};
+    read_model(m, "./obj/diablo3_pose/diablo3_pose.obj");
+
+    for (size_t i = 0; i < m.f.size(); i += 3) {
+      int i0 = m.f[i] - 1;
+      int i1 = m.f[i+1] - 1;
+      int i2 = m.f[i+2] - 1;
+      TGAColor rnd;
+      for (int c=0; c<3; c++) rnd[c] = std::rand()%255;
+      triangle(map(m.v[i0].x), map(m.v[i0].y), map(m.v[i1].x), map(m.v[i1].y), map(m.v[i2].x), map(m.v[i2].y), framebuffer, rnd);
+    }
+
     framebuffer.write_tga_file("framebuffer.tga");
     return 0;
 }
-
