@@ -34,13 +34,13 @@ double signed_triangle_area(int ax, int ay, int bx, int by, int cx, int cy) {
     return (bx-ax)*(cy-ay) - (by-ay)*(cx-ax);
 }
 
-void triangle(int ax, int ay, int bx, int by, int cx, int cy, TGAImage &framebuffer, TGAColor color) {
+void triangle(int ax, int ay, int az, int bx, int by, int bz, int cx, int cy, int cz, TGAImage &framebuffer, TGAColor color) {
     int bbminx = std::min(std::min(ax, bx), cx);
     int bbminy = std::min(std::min(ay, by), cy);
     int bbmaxx = std::max(std::max(ax, bx), cx);
     int bbmaxy = std::max(std::max(ay, by), cy);
     double abc = signed_triangle_area(ax, ay, bx, by, cx, cy);
-    if (abc < 1) return;
+    // if (abc < 1) return;
 
     #pragma omp parallel for
     for(int i = bbminx; i <= bbmaxx; i++) {
@@ -49,7 +49,12 @@ void triangle(int ax, int ay, int bx, int by, int cx, int cy, TGAImage &framebuf
             double beta = signed_triangle_area(i, j, cx, cy, ax, ay) / abc;
             double gamma = signed_triangle_area(i, j, ax, ay, bx, by) / abc;
             if (alpha < 0 || beta < 0 || gamma < 0) continue;
-            framebuffer.set(i, j, color);
+            if (alpha < 0.1 || beta < 0.1 || gamma < 0.1) {
+                color[0] = alpha * az;
+                color[1] = beta * bz;
+                color[2] = gamma * cz;
+                framebuffer.set(i, j, color);
+            }
         }
     }
 }
@@ -58,23 +63,17 @@ constexpr int width  = 600;
 constexpr int height = 600;
 constexpr int half = width / 2;
 
-int map(double cord) {
-    return std::round(cord*half+half);
-}
+// int map(double cord) {
+//     return std::round(cord*half+half);
+// }
 
 int main(int argc, char** argv) {
     TGAImage framebuffer(width, height, TGAImage::RGB);
-    Model m{};
-    read_model(m, "./obj/diablo3_pose/diablo3_pose.obj");
 
-    for (size_t i = 0; i < m.f.size(); i += 3) {
-      int i0 = m.f[i] - 1;
-      int i1 = m.f[i+1] - 1;
-      int i2 = m.f[i+2] - 1;
-      TGAColor rnd;
-      for (int c=0; c<3; c++) rnd[c] = std::rand()%255;
-      triangle(map(m.v[i0].x), map(m.v[i0].y), map(m.v[i1].x), map(m.v[i1].y), map(m.v[i2].x), map(m.v[i2].y), framebuffer, rnd);
-    }
+    int ax = 17, ay = 4, az = 255;
+    int bx = 550, by = 390, bz = 255;
+    int cx = 230, cy = 590, cz = 255;
+    triangle(ax, ay, az, bx, by, bz, cx, cy, cz, framebuffer, white);
 
     framebuffer.write_tga_file("framebuffer.tga");
     return 0;
